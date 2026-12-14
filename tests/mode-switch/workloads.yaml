@@ -1,0 +1,131 @@
+# Workloads that expose what an Auto Mode <-> Standard switch does to a running cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: switch-test
+---
+# 1. A stateless web service with a PodDisruptionBudget (3 replicas, at least 2 available).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: switch-test
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: nginx
+          image: public.ecr.aws/docker/library/nginx:1.27-alpine
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 2
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: switch-test
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: { app: web }
+---
+# 2a. Load balancer owned by EKS Auto Mode (loadBalancerClass eks.amazonaws.com/nlb).
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-auto-nlb
+  namespace: switch-test
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  loadBalancerClass: eks.amazonaws.com/nlb
+  selector: { app: web }
+  ports: [{ port: 80, targetPort: 80 }]
+---
+# 2b. Load balancer with no class: which controller (if any) picks it up?
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-default-lb
+  namespace: switch-test
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  selector: { app: web }
+  ports: [{ port: 80, targetPort: 80 }]
+---
+# 3. Stateful workload on an Auto Mode EBS volume (provisioner ebs.csi.eks.amazonaws.com).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: auto-ebs
+provisioner: ebs.csi.eks.amazonaws.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+parameters:
+  type: gp3
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: datastore
+  namespace: switch-test
+spec:
+  serviceName: datastore
+  replicas: 1
+  selector:
+    matchLabels: { app: datastore }
+  template:
+    metadata:
+      labels: { app: datastore }
+    spec:
+      containers:
+        - name: writer
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "start on $(hostname): $(wc -l < /data/log 2>/dev/null || echo 0) lines already on the volume"
+              echo "first line: $(head -1 /data/log 2>/dev/null)"
+              while true; do date -u +%FT%TZ >> /data/log; sleep 5; done
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: auto-ebs
+        resources: { requests: { storage: 1Gi } }
+---
+# 4. A Nitro Sandbox pod: what happens to the RuntimeClass and the pod?
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-probe
+  namespace: switch-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: sandbox-probe }
+  template:
+    metadata:
+      labels: { app: sandbox-probe }
+    spec:
+      runtimeClassName: isolated-sandbox
+      containers:
+        - name: probe
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c", "echo product_name=$(cat /sys/class/dmi/id/product_name); sleep infinity"]
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 128Mi }

@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .venv/
 infra/standard/.ami-id
+tests/mode-switch/.auto-mode-config.json
+tests/mode-switch/.*-update-id

@@ -10,6 +10,7 @@
 
 > 처음이라면 **[docs/GUIDE.md](docs/GUIDE.md)**부터 읽어보세요. 각 단계에 필요한 정보, 요소 기술, 동작 원리를 자세히 설명합니다.
 > Auto Mode 없이 쓰려면 **[docs/STANDARD-MODE.md](docs/STANDARD-MODE.md)**를 보세요.
+> 운영 중에 Auto Mode를 끄거나 켜면 어떤 일이 생기는지는 **[docs/MODE-SWITCH.md](docs/MODE-SWITCH.md)**에 실측 결과로 정리했습니다.
 
 ## 특징
 
@@ -60,7 +61,8 @@ agentic-ops/
 │   ├── app/shop-api.yaml
 │   └── agent/                        # rbac.yaml, deployment.yaml(샌드박스), network-policy.yaml
 ├── scripts/                          # 01~06 실행 순서대로, 99 정리
-└── docs/                             # GUIDE.md (단계별 상세), STANDARD-MODE.md
+├── tests/mode-switch/                # Auto Mode <-> Standard 전환 테스트 (워크로드, 측정 도구, 단계 스크립트)
+└── docs/                             # GUIDE.md (단계별 상세), STANDARD-MODE.md, MODE-SWITCH.md
 ```
 
 ## 빠른 시작

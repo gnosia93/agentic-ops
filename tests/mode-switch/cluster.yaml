@@ -1,0 +1,11 @@
+# Throw-away cluster for the Auto Mode <-> Standard switch test. Starts in Auto Mode.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: agentic-ops-switch
+  region: ap-northeast-2
+  version: "1.36"
+  tags:
+    project: agentic-ops
+autoModeConfig:
+  enabled: true

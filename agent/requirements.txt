@@ -1,0 +1,2 @@
+strands-agents==1.69.0
+kubernetes==37.0.3

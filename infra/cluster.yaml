@@ -1,0 +1,13 @@
+# EKS Auto Mode cluster for the agentic-ops demo.
+# Nitro Sandboxes (isolated-sandbox / confidential-sandbox RuntimeClasses) need Kubernetes 1.36+.
+# Auto Mode ships the runtime classes and provisions sandbox-capable nodes on demand.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: agentic-ops
+  region: ap-northeast-2
+  version: "1.36"
+  tags:
+    project: agentic-ops
+autoModeConfig:
+  enabled: true

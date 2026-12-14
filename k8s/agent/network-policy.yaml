@@ -1,0 +1,33 @@
+# Egress allow-list for the agent. Everything not listed is denied, in both directions.
+# ApplicationNetworkPolicy is the EKS Auto Mode extension of NetworkPolicy that also accepts domainNames.
+# Enforcement must be switched on once per cluster: see enable-network-policy.yaml.
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ApplicationNetworkPolicy
+metadata:
+  name: ops-agent-egress
+  namespace: agentic-ops
+spec:
+  podSelector:
+    matchLabels:
+      app: ops-agent
+  policyTypes: [Ingress, Egress]      # no ingress rules => no inbound traffic at all
+  egress:
+    - to:
+        - ipBlock: { cidr: "${COREDNS_CIDR}" }           # cluster DNS (.10 of the service CIDR)
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock: { cidr: 169.254.170.23/32 }           # EKS Pod Identity credentials
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock: { cidr: "${KUBE_API_SERVICE_CIDR}" }   # kubernetes.default service IP
+        - ipBlock: { cidr: "${VPC_CIDR}" }                # API server ENIs live in the cluster VPC
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - domainNames:
+            - bedrock-runtime.${AWS_REGION}.amazonaws.com  # the model
+      ports:
+        - { protocol: TCP, port: 443 }

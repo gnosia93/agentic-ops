@@ -1,0 +1,55 @@
+# ops-agent: the AI SRE. Defense in depth, from the inside out:
+#   1. Tool code      - only narrow functions, namespace allow-list, action budget (agent/ops_agent/guardrails.py)
+#   2. RBAC           - read pods/logs/events/replicasets, patch deployments, in namespace "shop" only. No secrets.
+#   3. Nitro Sandbox  - the pod runs in its own Firecracker microVM with its own kernel (runtimeClassName)
+#   4. Network policy - egress only to DNS, Pod Identity, Bedrock and the Kubernetes API (network-policy.yaml)
+#   5. IAM            - Pod Identity role that can only invoke Bedrock models (infra/iam/)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-agent
+  namespace: agentic-ops
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # exactly one agent at a time
+  selector:
+    matchLabels:
+      app: ops-agent
+  template:
+    metadata:
+      labels:
+        app: ops-agent
+    spec:
+      runtimeClassName: isolated-sandbox   # <- run this pod inside its own AWS Nitro Sandbox (microVM)
+      serviceAccountName: ops-agent
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: agent
+          image: ${OPS_AGENT_IMAGE}
+          env:
+            - { name: AWS_REGION, value: "${AWS_REGION}" }
+            - { name: BEDROCK_MODEL_ID, value: "${BEDROCK_MODEL_ID}" }
+            - { name: ALLOWED_NAMESPACES, value: "shop" }
+            - { name: AUTONOMY, value: "${AUTONOMY}" }          # auto (L3) | suggest (L1)
+            - { name: MAX_ACTIONS_PER_INCIDENT, value: "2" }
+            - { name: SCAN_INTERVAL_SECONDS, value: "15" }
+            - { name: INCIDENT_COOLDOWN_SECONDS, value: "180" }  # no re-fire for the same workload within 3 min
+          # The sandbox VM is sized from requests; keep requests == limits.
+          resources:
+            requests: { cpu: "1", memory: 1Gi }
+            limits: { cpu: "1", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }

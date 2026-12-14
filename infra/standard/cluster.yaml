@@ -1,0 +1,25 @@
+# Standard-mode EKS cluster (no Auto Mode): you own the nodes, the AMI and the add-ons.
+# Nitro Sandbox pods run on a separate node group built from a custom AMI (see ami/ and create-sandbox-nodegroup.sh).
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: agentic-ops-std
+  region: ap-northeast-2
+  version: "1.36"
+  tags:
+    project: agentic-ops
+addons:
+  - name: vpc-cni
+    configurationValues: '{"enableNetworkPolicy": "true"}'   # enforce NetworkPolicy (Auto Mode has this built in)
+  - name: coredns
+  - name: kube-proxy
+  - name: eks-pod-identity-agent                            # Pod Identity is an add-on in Standard mode
+managedNodeGroups:
+  # Regular nodes for system add-ons and the sample app. No sandbox runtime here.
+  - name: system
+    amiFamily: AmazonLinux2023
+    instanceType: m6i.large
+    desiredCapacity: 1
+    minSize: 1
+    maxSize: 2
+    privateNetworking: true
